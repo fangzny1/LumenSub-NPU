@@ -72,7 +72,8 @@ class LlamaProcessManager(private val context: Context) {
         pb.redirectErrorStream(true)
 
         val env = pb.environment()
-        env["LD_LIBRARY_PATH"] = "$nativeDir:/vendor/lib64:/system/lib64"
+        // Keep LD_LIBRARY_PATH strictly to nativeDir so Android 16 VNDK linker namespace loads /vendor/lib64/libcdsprpc.so cleanly!
+        env["LD_LIBRARY_PATH"] = nativeDir
         env["ADSP_LIBRARY_PATH"] = "$nativeDir;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp;/dsp"
 
         if (config.shouldEnableLedger) {
