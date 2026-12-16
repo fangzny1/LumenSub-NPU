@@ -40,6 +40,10 @@ class SubtitleOverlayManager(
     private val prefs = context.getSharedPreferences("lumensub_overlay", Context.MODE_PRIVATE)
 
     private var rootFrame: FrameLayout? = null
+    private var bgDrawable: GradientDrawable? = null
+    private var headerBar: LinearLayout? = null
+    private var dividerView: View? = null
+    private var resizeHandleView: TextView? = null
     private var statusView: TextView? = null
     private var glossaryBtn: TextView? = null
     private var glossaryPickerScroll: ScrollView? = null
@@ -57,6 +61,15 @@ class SubtitleOverlayManager(
 
     @Volatile
     private var showHistory: Boolean = false
+
+    @Volatile
+    private var bgOpacity: Float = 0.88f
+
+    @Volatile
+    private var textOpacity: Float = 1.0f
+
+    @Volatile
+    private var controlsOpacity: Float = 0.95f
 
     @Volatile
     private var glossaryLabel: String = ""
@@ -130,11 +143,23 @@ class SubtitleOverlayManager(
         }
     }
 
-    fun show(initialBadge: String, mode: String, historyEnabled: Boolean, activeGlossaryIdInit: String, activeGlossaryName: String) {
+    fun show(
+        initialBadge: String,
+        mode: String,
+        historyEnabled: Boolean,
+        activeGlossaryIdInit: String,
+        activeGlossaryName: String,
+        bgAlpha: Float = 0.88f,
+        textAlpha: Float = 1.0f,
+        ctrlAlpha: Float = 0.95f
+    ) {
         displayMode = mode
         showHistory = historyEnabled
         activeGlossaryId = activeGlossaryIdInit
         glossaryLabel = activeGlossaryName
+        bgOpacity = bgAlpha.coerceIn(0f, 1f)
+        textOpacity = textAlpha.coerceIn(0.2f, 1f)
+        controlsOpacity = ctrlAlpha.coerceIn(0.15f, 1f)
         pickerOpen = false
         mainHandler.post {
             if (!Settings.canDrawOverlays(context)) {
@@ -386,6 +411,10 @@ class SubtitleOverlayManager(
             try {
                 windowManager.addView(frame, params)
                 rootFrame = frame
+                bgDrawable = bg
+                headerBar = header
+                dividerView = divider
+                resizeHandleView = resizeHandle
                 statusView = tvStatus
                 glossaryBtn = btnGlossary
                 glossaryPickerScroll = pickerScroll
@@ -397,6 +426,7 @@ class SubtitleOverlayManager(
                 liveOriginalView = tvOrig
                 liveTranslatedView = tvTrans
                 layoutParams = params
+                applyOpacity()
                 applyDisplayMode()
                 rebuildHistoryViews()
             } catch (e: Exception) {
@@ -518,14 +548,39 @@ class SubtitleOverlayManager(
         }
     }
 
-    fun setOptions(mode: String, historyEnabled: Boolean, activeId: String, activeGlossaryName: String) {
+    private fun applyOpacity() {
+        val bgA = (bgOpacity * 255f).toInt().coerceIn(0, 255)
+        val strokeA = (bgOpacity * 120f).toInt().coerceIn(0, 255)
+        bgDrawable?.apply {
+            setColor(Color.argb(bgA, 15, 18, 25))
+            setStroke(dp(1), Color.argb(strokeA, 95, 165, 255))
+        }
+        headerBar?.alpha = controlsOpacity
+        dividerView?.alpha = controlsOpacity * bgOpacity
+        resizeHandleView?.alpha = controlsOpacity
+        scrollView?.alpha = textOpacity
+    }
+
+    fun setOptions(
+        mode: String,
+        historyEnabled: Boolean,
+        activeId: String,
+        activeGlossaryName: String,
+        bgAlpha: Float = bgOpacity,
+        textAlpha: Float = textOpacity,
+        ctrlAlpha: Float = controlsOpacity
+    ) {
         mainHandler.post {
             val histChanged = (showHistory != historyEnabled)
             displayMode = mode
             showHistory = historyEnabled
             activeGlossaryId = activeId
             glossaryLabel = activeGlossaryName
+            bgOpacity = bgAlpha.coerceIn(0f, 1f)
+            textOpacity = textAlpha.coerceIn(0.2f, 1f)
+            controlsOpacity = ctrlAlpha.coerceIn(0.15f, 1f)
             glossaryBtn?.text = formatGlossaryChip(activeGlossaryName)
+            applyOpacity()
             updateHistoryButtonStyle()
             if (histChanged) adjustHeightForHistory()
             applyDisplayMode()
@@ -611,6 +666,10 @@ class SubtitleOverlayManager(
         mainHandler.post {
             val v = rootFrame
             rootFrame = null
+            bgDrawable = null
+            headerBar = null
+            dividerView = null
+            resizeHandleView = null
             statusView = null
             glossaryBtn = null
             glossaryPickerScroll = null

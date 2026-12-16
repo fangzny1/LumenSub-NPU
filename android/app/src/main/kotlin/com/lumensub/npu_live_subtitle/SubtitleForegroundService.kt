@@ -200,7 +200,10 @@ class SubtitleForegroundService : Service() {
             activeConfig.displayMode,
             activeConfig.showHistory,
             activeConfig.activeGlossaryId,
-            glossaryManager.currentName
+            glossaryManager.currentName,
+            activeConfig.bgOpacity,
+            activeConfig.textOpacity,
+            activeConfig.controlsOpacity
         )
         EngineEventBus.state(running = true, llmReady = false, asrReady = false, statusText = "Starting NPU LLM...")
 
@@ -602,7 +605,15 @@ class SubtitleForegroundService : Service() {
     fun updateRuntimeConfig(newCfg: EngineConfig) {
         activeConfig = newCfg
         glossaryManager.selectById(newCfg.activeGlossaryId)
-        overlayManager.setOptions(newCfg.displayMode, newCfg.showHistory, newCfg.activeGlossaryId, glossaryManager.currentName)
+        overlayManager.setOptions(
+            newCfg.displayMode,
+            newCfg.showHistory,
+            newCfg.activeGlossaryId,
+            glossaryManager.currentName,
+            newCfg.bgOpacity,
+            newCfg.textOpacity,
+            newCfg.controlsOpacity
+        )
         overlayManager.updateBadge(buildBadge(0L))
     }
 

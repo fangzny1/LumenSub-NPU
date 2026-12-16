@@ -71,6 +71,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   String _targetLang = 'zh';
   String _displayMode = 'bilingual';
   bool _showHistory = false;
+  double _bgOpacity = 0.88;
+  double _textOpacity = 1.0;
+  double _controlsOpacity = 0.95;
 
   // VAD & Interim Tuning
   bool _speculativeInterim = true;
@@ -151,6 +154,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _targetLang = p.getString('targetLang') ?? 'zh';
       _displayMode = p.getString('displayMode') ?? 'bilingual';
       _showHistory = p.getBool('showHistory') ?? false;
+      _bgOpacity = p.getDouble('bgOpacity') ?? 0.88;
+      _textOpacity = p.getDouble('textOpacity') ?? 1.0;
+      _controlsOpacity = p.getDouble('controlsOpacity') ?? 0.95;
       _speculativeInterim = p.getBool('speculativeInterim') ?? true;
       _interimIntervalMs = p.getInt('interimIntervalMs') ?? 850;
       _vadMinSilenceSec = p.getDouble('vadMinSilenceSec') ?? 0.18;
@@ -194,6 +200,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await p.setString('targetLang', _targetLang);
     await p.setString('displayMode', _displayMode);
     await p.setBool('showHistory', _showHistory);
+    await p.setDouble('bgOpacity', _bgOpacity);
+    await p.setDouble('textOpacity', _textOpacity);
+    await p.setDouble('controlsOpacity', _controlsOpacity);
     await p.setBool('speculativeInterim', _speculativeInterim);
     await p.setInt('interimIntervalMs', _interimIntervalMs);
     await p.setDouble('vadMinSilenceSec', _vadMinSilenceSec);
@@ -244,6 +253,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       'minChars': _minChars,
       'displayMode': _displayMode,
       'showHistory': _showHistory,
+      'bgOpacity': _bgOpacity,
+      'textOpacity': _textOpacity,
+      'controlsOpacity': _controlsOpacity,
       'port': 18098,
     };
   }
@@ -595,6 +607,45 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       setState(() => _showHistory = v);
                       _savePrefs();
                     },
+                  ),
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    title: Text(t('opacity_settings'), style: const TextStyle(fontSize: 13)),
+                    children: [
+                      _sliderHeader(t('bg_opacity'), '${(_bgOpacity * 100).round()}%'),
+                      Slider(
+                        value: _bgOpacity,
+                        min: 0.0,
+                        max: 1.0,
+                        divisions: 20,
+                        onChanged: (v) {
+                          setState(() => _bgOpacity = double.parse(v.toStringAsFixed(2)));
+                          _savePrefs();
+                        },
+                      ),
+                      _sliderHeader(t('text_opacity'), '${(_textOpacity * 100).round()}%'),
+                      Slider(
+                        value: _textOpacity,
+                        min: 0.20,
+                        max: 1.0,
+                        divisions: 16,
+                        onChanged: (v) {
+                          setState(() => _textOpacity = double.parse(v.toStringAsFixed(2)));
+                          _savePrefs();
+                        },
+                      ),
+                      _sliderHeader(t('controls_opacity'), '${(_controlsOpacity * 100).round()}%'),
+                      Slider(
+                        value: _controlsOpacity,
+                        min: 0.15,
+                        max: 1.0,
+                        divisions: 17,
+                        onChanged: (v) {
+                          setState(() => _controlsOpacity = double.parse(v.toStringAsFixed(2)));
+                          _savePrefs();
+                        },
+                      ),
+                    ],
                   ),
                   Row(
                     children: [

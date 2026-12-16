@@ -1,7 +1,7 @@
 name: npu_live_subtitle
 description: "End-to-end Snapdragon NPU + Ledger 1K-8K real-time subtitle translator with hybrid Exa glossary."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.1.1+2
 
 environment:
   sdk: ^3.12.2

@@ -113,6 +113,10 @@ class AppI18n {
       'added_badge': 'Added',
       'missing_file_badge': 'File Missing',
       'already_added_tip': 'This model file is already in your list and has been selected.',
+      'opacity_settings': 'Overlay Opacity (Background / Text / Buttons)',
+      'bg_opacity': 'Background Opacity',
+      'text_opacity': 'Subtitle Text Opacity',
+      'controls_opacity': 'Buttons & Header Opacity',
     },
     'zh': {
       'app_title': 'LumenSub NPU',
@@ -218,6 +222,10 @@ class AppI18n {
       'added_badge': '已添加',
       'missing_file_badge': '文件缺失',
       'already_added_tip': '该模型已在列表中，已自动为你切换选中。',
+      'opacity_settings': '悬浮窗透明度调节（背景 / 文字 / 按钮）',
+      'bg_opacity': '背景透明度（0% 即无框字幕）',
+      'text_opacity': '字幕文字透明度',
+      'controls_opacity': '顶部栏与按钮透明度',
     },
     'ja': {
       'app_title': 'LumenSub NPU',
@@ -323,6 +331,10 @@ class AppI18n {
       'added_badge': '追加済み',
       'missing_file_badge': 'ファイル未検出',
       'already_added_tip': 'このモデルは既に追加されているため選択しました。',
+      'opacity_settings': 'オーバーレイ透明度（背景 / 文字 / ボタン）',
+      'bg_opacity': '背景の不透明度（0%で枠なし）',
+      'text_opacity': '字幕テキストの不透明度',
+      'controls_opacity': '上部バー・ボタンの不透明度',
     },
   };
 

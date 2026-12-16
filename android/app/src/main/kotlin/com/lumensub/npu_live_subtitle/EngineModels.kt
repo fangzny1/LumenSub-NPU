@@ -32,6 +32,9 @@ data class EngineConfig(
     val minChars: Int = 3,
     val displayMode: String = "bilingual", // "bilingual" | "original" | "translated"
     val showHistory: Boolean = false,
+    val bgOpacity: Float = 0.88f,
+    val textOpacity: Float = 1.0f,
+    val controlsOpacity: Float = 0.95f,
     val port: Int = 18098
 ) {
     val shouldEnableLedger: Boolean
@@ -73,6 +76,9 @@ data class EngineConfig(
                 minChars = ((map["minChars"] as? Number)?.toInt() ?: 3).coerceIn(1, 8),
                 displayMode = (map["displayMode"] as? String) ?: "bilingual",
                 showHistory = (map["showHistory"] as? Boolean) ?: false,
+                bgOpacity = ((map["bgOpacity"] as? Number)?.toFloat() ?: 0.88f).coerceIn(0.0f, 1.0f),
+                textOpacity = ((map["textOpacity"] as? Number)?.toFloat() ?: 1.0f).coerceIn(0.2f, 1.0f),
+                controlsOpacity = ((map["controlsOpacity"] as? Number)?.toFloat() ?: 0.95f).coerceIn(0.15f, 1.0f),
                 port = (map["port"] as? Number)?.toInt() ?: 18098
             )
         }
