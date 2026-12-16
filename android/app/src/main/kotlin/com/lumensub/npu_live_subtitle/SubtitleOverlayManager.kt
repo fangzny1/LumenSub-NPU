@@ -31,6 +31,7 @@ class SubtitleOverlayManager(
     private val onGlossarySelected: (GlossaryPreset?) -> Unit,
     private val onModeCycled: (String) -> Unit,
     private val onHistoryToggled: (Boolean) -> Unit,
+    private val onScreenshotClicked: () -> Unit,
     private val onExportClicked: () -> Unit,
     private val onStopClicked: () -> Unit
 ) {
@@ -209,6 +210,10 @@ class SubtitleOverlayManager(
                 onHistoryToggled(showHistory)
             }
 
+            val btnShot = makeChipButton("📷", "#E6EDF3", "#232832") {
+                onScreenshotClicked()
+            }
+
             val btnExport = makeChipButton("⤓", "#D2E8FF", "#232832") {
                 onExportClicked()
             }
@@ -221,6 +226,7 @@ class SubtitleOverlayManager(
             header.addView(btnGlossary)
             header.addView(btnMode)
             header.addView(btnHistory)
+            header.addView(btnShot)
             header.addView(btnExport)
             header.addView(btnClose)
 
@@ -589,6 +595,16 @@ class SubtitleOverlayManager(
             box.addView(itemCol)
         }
         scrollView?.post { scrollView?.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    fun getCurrentSubtitleSnapshot(): Triple<String, String, String> {
+        return Triple(currentOriginal, currentTranslated, displayMode)
+    }
+
+    fun setTemporarilyHidden(hidden: Boolean) {
+        mainHandler.post {
+            rootFrame?.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
+        }
     }
 
     fun hide() {

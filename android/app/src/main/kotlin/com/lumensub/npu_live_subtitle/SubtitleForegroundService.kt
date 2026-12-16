@@ -70,6 +70,7 @@ class SubtitleForegroundService : Service() {
     private lateinit var overlayManager: SubtitleOverlayManager
 
     private var mediaProjection: MediaProjection? = null
+    private var projectionCallbackRegistered: Boolean = false
     private var audioRecord: AudioRecord? = null
     private var vad: Vad? = null
     private var recognizer: OfflineRecognizer? = null
@@ -118,6 +119,7 @@ class SubtitleForegroundService : Service() {
                 activeConfig = activeConfig.copy(showHistory = enabled)
                 EngineEventBus.emit("ui_sync", mapOf("showHistory" to enabled))
             },
+            onScreenshotClicked = { captureSubtitleScreenshot() },
             onExportClicked = { exportSubtitles() },
             onStopClicked = { stopEverything() }
         )
@@ -528,6 +530,15 @@ class SubtitleForegroundService : Service() {
                     val proj = mpm.getMediaProjection(pendingProjectionResultCode, data)
                         ?: throw IllegalStateException("MediaProjection returned null")
                     mediaProjection = proj
+                    projectionCallbackRegistered = false
+                    try {
+                        proj.registerCallback(
+                            object : MediaProjection.Callback() {},
+                            android.os.Handler(android.os.Looper.getMainLooper())
+                        )
+                        projectionCallbackRegistered = true
+                    } catch (_: Exception) {
+                    }
                     val captureCfg = AudioPlaybackCaptureConfiguration.Builder(proj)
                         .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
                         .addMatchingUsage(AudioAttributes.USAGE_GAME)
@@ -596,6 +607,192 @@ class SubtitleForegroundService : Service() {
             sessionHistory.clear()
         }
         overlayManager.clearHistory()
+    }
+
+    private fun captureSubtitleScreenshot() {
+        val proj = mediaProjection
+        if (proj == null) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(
+                    this,
+                    "Screenshot requires System Internal Audio (MediaProjection) mode",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+            return
+        }
+
+        val (origText, transText, mode) = overlayManager.getCurrentSubtitleSnapshot()
+
+        Thread({
+            val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+            var reader: android.media.ImageReader? = null
+            var vd: android.hardware.display.VirtualDisplay? = null
+            try {
+                // Hide overlay briefly so captured frame has zero black-box artifact
+                overlayManager.setTemporarilyHidden(true)
+                Thread.sleep(110)
+
+                val dm = resources.displayMetrics
+                val w = dm.widthPixels
+                val h = dm.heightPixels
+                val dpi = dm.densityDpi
+
+                reader = android.media.ImageReader.newInstance(w, h, android.graphics.PixelFormat.RGBA_8888, 2)
+                if (!projectionCallbackRegistered) {
+                    try {
+                        proj.registerCallback(object : MediaProjection.Callback() {}, mainHandler)
+                        projectionCallbackRegistered = true
+                    } catch (_: Exception) {
+                    }
+                }
+
+                vd = proj.createVirtualDisplay(
+                    "LumenSubShot",
+                    w, h, dpi,
+                    android.hardware.display.DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                    reader.surface,
+                    null,
+                    null
+                )
+
+                var img: android.media.Image? = null
+                val deadline = System.currentTimeMillis() + 1500L
+                while (img == null && System.currentTimeMillis() < deadline) {
+                    img = reader.acquireLatestImage()
+                    if (img == null) Thread.sleep(30)
+                }
+
+                overlayManager.setTemporarilyHidden(false)
+
+                if (img == null) {
+                    mainHandler.post {
+                        android.widget.Toast.makeText(this, "Capture timed out", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    return@Thread
+                }
+
+                val plane = img.planes[0]
+                val buf = plane.buffer
+                val pixelStride = plane.pixelStride
+                val rowStride = plane.rowStride
+                val rowPadding = rowStride - pixelStride * w
+                val rawBmp = android.graphics.Bitmap.createBitmap(
+                    w + rowPadding / pixelStride,
+                    h,
+                    android.graphics.Bitmap.Config.ARGB_8888
+                )
+                rawBmp.copyPixelsFromBuffer(buf)
+                img.close()
+
+                val finalBmp = android.graphics.Bitmap.createBitmap(rawBmp, 0, 0, w, h)
+                if (finalBmp != rawBmp) rawBmp.recycle()
+
+                // Composite crisp bilingual subtitle bar onto bottom of screenshot
+                drawSubtitleBannerOnBitmap(finalBmp, origText, transText, mode)
+
+                val outDir = File("/sdcard/Pictures/LumenSub")
+                if (!outDir.exists()) outDir.mkdirs()
+                val sdf = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US)
+                val outFile = File(outDir, "LumenSub_${sdf.format(java.util.Date())}.png")
+                java.io.FileOutputStream(outFile).use { fos ->
+                    finalBmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 95, fos)
+                }
+                finalBmp.recycle()
+
+                android.media.MediaScannerConnection.scanFile(
+                    this,
+                    arrayOf(outFile.absolutePath),
+                    arrayOf("image/png"),
+                    null
+                )
+                logInfo("Screenshot saved: ${outFile.absolutePath}")
+                mainHandler.post {
+                    android.widget.Toast.makeText(this, "Saved: ${outFile.name}", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                overlayManager.setTemporarilyHidden(false)
+                logInfo("Screenshot error: ${e.message}")
+                mainHandler.post {
+                    android.widget.Toast.makeText(this, "Screenshot failed: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            } finally {
+                try { vd?.release() } catch (_: Exception) {}
+                try { reader?.close() } catch (_: Exception) {}
+            }
+        }, "subtitle-screenshot").start()
+    }
+
+    private fun drawSubtitleBannerOnBitmap(
+        bmp: android.graphics.Bitmap,
+        origText: String,
+        transText: String,
+        mode: String
+    ) {
+        val showOrig = mode != "translated" && origText.isNotBlank()
+        val showTrans = mode != "original" && transText.isNotBlank()
+        if (!showOrig && !showTrans) return
+
+        val canvas = android.graphics.Canvas(bmp)
+        val w = bmp.width.toFloat()
+        val h = bmp.height.toFloat()
+        val scale = (minOf(w, h) / 1080f).coerceIn(0.75f, 1.5f)
+        val padH = 36f * scale
+        val padV = 22f * scale
+        val maxTextW = (w * 0.86f - padH * 2).toInt().coerceAtLeast(200)
+
+        val origPaint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#CBD5E1")
+            textSize = 32f * scale
+        }
+        val transPaint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 44f * scale
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setShadowLayer(6f * scale, 0f, 2f * scale, android.graphics.Color.BLACK)
+        }
+
+        val origLayout = if (showOrig) {
+            android.text.StaticLayout.Builder.obtain(origText, 0, origText.length, origPaint, maxTextW)
+                .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                .build()
+        } else null
+
+        val transLayout = if (showTrans) {
+            android.text.StaticLayout.Builder.obtain(transText, 0, transText.length, transPaint, maxTextW)
+                .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                .build()
+        } else null
+
+        val gap = if (origLayout != null && transLayout != null) 12f * scale else 0f
+        val contentH = (origLayout?.height ?: 0) + (transLayout?.height ?: 0) + gap
+        val boxW = w * 0.88f
+        val boxH = contentH + padV * 2
+        val left = (w - boxW) / 2f
+        val bottom = h - 48f * scale
+        val top = (bottom - boxH).coerceAtLeast(20f)
+
+        val bgPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(205, 14, 17, 23)
+        }
+        val rect = android.graphics.RectF(left, top, left + boxW, bottom)
+        canvas.drawRoundRect(rect, 22f * scale, 22f * scale, bgPaint)
+
+        var y = top + padV
+        val textLeft = (w - maxTextW) / 2f
+        if (origLayout != null) {
+            canvas.save()
+            canvas.translate(textLeft, y)
+            origLayout.draw(canvas)
+            canvas.restore()
+            y += origLayout.height + gap
+        }
+        if (transLayout != null) {
+            canvas.save()
+            canvas.translate(textLeft, y)
+            transLayout.draw(canvas)
+            canvas.restore()
+        }
     }
 
     fun exportSubtitles(): String {
