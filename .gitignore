@@ -1,0 +1,29 @@
+# Build / Flutter / IDE
+.DS_Store
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.idea/
+.packages
+.pub-cache/
+.pub/
+build/
+*.iml
+*.ipr
+*.iws
+android/local.properties
+android/.gradle/
+android/captures/
+android/gradlew
+android/gradlew.bat
+
+# Large prebuilt binaries & models (distributed via GitHub Releases, not Git)
+*.apk
+*.aab
+*.gguf
+*.onnx
+*.aar
+android/app/src/main/jniLibs/arm64-v8a/*.so
+android/app/libs/*.aar
+android/app/src/main/assets/asr/*.onnx
+android/app/src/main/assets/asr/tokens.txt

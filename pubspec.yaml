@@ -1,0 +1,21 @@
+name: npu_live_subtitle
+description: "End-to-end Snapdragon NPU + Ledger 1K-8K real-time subtitle translator with hybrid Exa glossary."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  shared_preferences: ^2.5.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
