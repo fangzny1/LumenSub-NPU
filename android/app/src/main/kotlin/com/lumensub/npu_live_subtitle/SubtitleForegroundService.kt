@@ -71,6 +71,10 @@ class SubtitleForegroundService : Service() {
 
     private var mediaProjection: MediaProjection? = null
     private var projectionCallbackRegistered: Boolean = false
+    private var persistentVd: android.hardware.display.VirtualDisplay? = null
+    private var persistentReader: android.media.ImageReader? = null
+    private var persistentVdW: Int = 0
+    private var persistentVdH: Int = 0
     private var audioRecord: AudioRecord? = null
     private var vad: Vad? = null
     private var recognizer: OfflineRecognizer? = null
@@ -626,8 +630,6 @@ class SubtitleForegroundService : Service() {
 
         Thread({
             val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
-            var reader: android.media.ImageReader? = null
-            var vd: android.hardware.display.VirtualDisplay? = null
             try {
                 // Hide overlay briefly so captured frame has zero black-box artifact
                 overlayManager.setTemporarilyHidden(true)
@@ -638,28 +640,49 @@ class SubtitleForegroundService : Service() {
                 val h = dm.heightPixels
                 val dpi = dm.densityDpi
 
-                reader = android.media.ImageReader.newInstance(w, h, android.graphics.PixelFormat.RGBA_8888, 2)
-                if (!projectionCallbackRegistered) {
-                    try {
-                        proj.registerCallback(object : MediaProjection.Callback() {}, mainHandler)
-                        projectionCallbackRegistered = true
-                    } catch (_: Exception) {
+                // Reuse a single persistent VirtualDisplay to avoid Android 15 killing MediaProjection on vd.release()!
+                synchronized(this) {
+                    if (persistentVd == null) {
+                        if (!projectionCallbackRegistered) {
+                            try {
+                                proj.registerCallback(object : MediaProjection.Callback() {}, mainHandler)
+                                projectionCallbackRegistered = true
+                            } catch (_: Exception) {
+                            }
+                        }
+                        val reader = android.media.ImageReader.newInstance(w, h, android.graphics.PixelFormat.RGBA_8888, 2)
+                        persistentReader = reader
+                        persistentVd = proj.createVirtualDisplay(
+                            "LumenSubShot",
+                            w, h, dpi,
+                            android.hardware.display.DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                            reader.surface,
+                            null,
+                            null
+                        )
+                        persistentVdW = w
+                        persistentVdH = h
+                    } else if (persistentVdW != w || persistentVdH != h) {
+                        val oldReader = persistentReader
+                        val newReader = android.media.ImageReader.newInstance(w, h, android.graphics.PixelFormat.RGBA_8888, 2)
+                        persistentVd?.resize(w, h, dpi)
+                        persistentVd?.surface = newReader.surface
+                        persistentReader = newReader
+                        persistentVdW = w
+                        persistentVdH = h
+                        try { oldReader?.close() } catch (_: Exception) {}
                     }
                 }
 
-                vd = proj.createVirtualDisplay(
-                    "LumenSubShot",
-                    w, h, dpi,
-                    android.hardware.display.DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                    reader.surface,
-                    null,
-                    null
-                )
+                val reader = persistentReader
+                // Drain stale frame then wait for a fresh clean frame without the overlay
+                try { reader?.acquireLatestImage()?.close() } catch (_: Exception) {}
+                Thread.sleep(60)
 
                 var img: android.media.Image? = null
                 val deadline = System.currentTimeMillis() + 1500L
                 while (img == null && System.currentTimeMillis() < deadline) {
-                    img = reader.acquireLatestImage()
+                    img = reader?.acquireLatestImage()
                     if (img == null) Thread.sleep(30)
                 }
 
@@ -688,7 +711,6 @@ class SubtitleForegroundService : Service() {
                 val finalBmp = android.graphics.Bitmap.createBitmap(rawBmp, 0, 0, w, h)
                 if (finalBmp != rawBmp) rawBmp.recycle()
 
-                // Composite crisp bilingual subtitle bar onto bottom of screenshot
                 drawSubtitleBannerOnBitmap(finalBmp, origText, transText, mode)
 
                 val outDir = File("/sdcard/Pictures/LumenSub")
@@ -711,14 +733,12 @@ class SubtitleForegroundService : Service() {
                     android.widget.Toast.makeText(this, "Saved: ${outFile.name}", android.widget.Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
-                overlayManager.setTemporarilyHidden(false)
                 logInfo("Screenshot error: ${e.message}")
                 mainHandler.post {
                     android.widget.Toast.makeText(this, "Screenshot failed: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
                 }
             } finally {
-                try { vd?.release() } catch (_: Exception) {}
-                try { reader?.close() } catch (_: Exception) {}
+                overlayManager.setTemporarilyHidden(false)
             }
         }, "subtitle-screenshot").start()
     }
@@ -862,6 +882,13 @@ class SubtitleForegroundService : Service() {
         try { audioRecord?.stop() } catch (_: Exception) {}
         try { audioRecord?.release() } catch (_: Exception) {}
         audioRecord = null
+
+        try { persistentVd?.release() } catch (_: Exception) {}
+        persistentVd = null
+        try { persistentReader?.close() } catch (_: Exception) {}
+        persistentReader = null
+        persistentVdW = 0
+        persistentVdH = 0
 
         try { mediaProjection?.stop() } catch (_: Exception) {}
         mediaProjection = null
